@@ -32,7 +32,8 @@ function App() {
   async function loadVehicles() {
     if (!supabase) { setVehicles([]); setLoading(false); return; }
     const { data, error } = await supabase.from('vehicles').select('*').neq('status', 'sold').order('featured', { ascending: false }).order('created_at', { ascending: false });
-    if (!error && data) setVehicles(data as Vehicle[]);
+    if (error) console.error('[HS Automotores] Error al cargar catálogo:', { code: error.code, message: error.message });
+    else if (data) setVehicles(data as Vehicle[]);
     setLoading(false);
   }
   useEffect(() => {
