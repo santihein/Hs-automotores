@@ -80,8 +80,16 @@ function App() {
     e.preventDefault(); setLoginError(''); setAuthNotice('');
     if (!supabase) { setLoginError('Primero configurá Supabase siguiendo el README.'); return; }
     const { error } = await supabase.auth.updateUser({ password });
-    if (error) setLoginError('No se pudo guardar la contraseña. Probá con otra de al menos 8 caracteres.');
-    else { setPassword(''); setAuthMode('login'); setAuthNotice('Contraseña actualizada. Ya podés administrar el catálogo.'); }
+    if (error) {
+      const message = error.message.toLowerCase();
+      if (error.code === 'weak_password' || message.includes('weak password') || message.includes('password should')) {
+        setLoginError('La contraseña no cumple los requisitos de Supabase. Probá con una más larga y difícil de adivinar (mínimo 8 caracteres).');
+      } else if (['session_not_found', 'otp_expired', 'invalid_token'].includes(error.code || '') || /session|token|expired|otp/.test(message)) {
+        setLoginError('El enlace venció o ya se usó. Volvé al inicio de sesión, elegí “Olvidé mi contraseña” y pedí un enlace nuevo.');
+      } else {
+        setLoginError(`No se pudo guardar la contraseña. Detalle: ${error.message}`);
+      }
+    } else { setPassword(''); setAuthMode('login'); setAuthNotice('Contraseña actualizada. Ya podés administrar el catálogo.'); }
   }
   async function saveVehicle(e: FormEvent) {
     e.preventDefault();
