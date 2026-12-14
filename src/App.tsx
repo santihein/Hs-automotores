@@ -35,7 +35,7 @@ function App() {
     if (error) {
       const msg = error.message.toLowerCase();
       const category = /api key|jwt|token/.test(msg) ? 'key-or-token' : /permission|forbidden|not authorized/.test(msg) ? 'permission' : /fetch|network|timeout/.test(msg) ? 'network' : 'query';
-      console.error('[HS Automotores] Catalog query failed: ' + JSON.stringify({ code: error.code || null, status: error.status || null, category }));
+      console.error('[HS Automotores] Catalog query failed: ' + JSON.stringify({ code: error.code || null, category }));
     }
     else if (data) setVehicles(data as Vehicle[]);
     setLoading(false);
