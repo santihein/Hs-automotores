@@ -34,8 +34,9 @@ function App() {
     const { data, error } = await supabase.from('vehicles').select('*').neq('status', 'sold').order('featured', { ascending: false }).order('created_at', { ascending: false });
     if (error) {
       const msg = error.message.toLowerCase();
-      const category = /api key|jwt|token/.test(msg) ? 'key-or-token' : /permission|forbidden|not authorized/.test(msg) ? 'permission' : /fetch|network|timeout/.test(msg) ? 'network' : 'query';
-      console.info('[HS Automotores] Catalog query category: ' + category);
+      const category = /api key|jwt|token|unauthorized|authentication/.test(msg) ? 'credential' : /permission|forbidden|not authorized|denied/.test(msg) ? 'permission' : /schema|relation|table|column|cache|not found|does not exist/.test(msg) ? 'schema-or-field' : /fetch|network|timeout|cors|load failed/.test(msg) ? 'network' : /syntax|operator|invalid|bad request/.test(msg) ? 'query-format' : 'other';
+      const codeFamily = !error.code ? 'none' : String(error.code).startsWith('PGRST') ? 'postgrest' : /^\\d{5}$/.test(String(error.code)) ? 'sqlstate' : 'other';
+      console.info('[HS Automotores] Catalog query diagnostic: ' + category + '/' + codeFamily);
     }
     else if (data) setVehicles(data as Vehicle[]);
     setLoading(false);
