@@ -43,10 +43,7 @@ function App() {
     // Fallback: avoid optional filters/order columns blocking the public catalog.
     const fallback = await supabase.from('vehicles').select('*');
     if (fallback.error) {
-      const err = fallback.error as any;
-      const message = typeof err?.message === 'string' ? err.message.toLowerCase() : '';
-      const category = /api key|jwt|token|unauthorized|authentication/.test(message) ? 'credential' : /permission|forbidden|denied/.test(message) ? 'permission' : /schema|relation|table|column|cache|not found|does not exist/.test(message) ? 'schema-or-field' : /fetch|network|timeout|cors|load failed/.test(message) ? 'network' : /invalid|bad request/.test(message) ? 'request' : 'other';
-      console.error('[HS Automotores] Catalog connection diagnostic: ' + JSON.stringify({ name: err?.name || 'unknown', code: err?.code || 'none', status: err?.status || 'none', category, messageLength: message.length }));
+      console.warn('[HS Automotores] Public catalog query failed after fallback.');
       setVehicles([]);
       setCatalogError(true);
     } else {
