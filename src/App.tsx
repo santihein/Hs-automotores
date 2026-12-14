@@ -32,7 +32,11 @@ function App() {
   async function loadVehicles() {
     if (!supabase) { setVehicles([]); setLoading(false); return; }
     const { data, error } = await supabase.from('vehicles').select('*').neq('status', 'sold').order('featured', { ascending: false }).order('created_at', { ascending: false });
-    if (error) console.error('[HS Automotores] Error al cargar catálogo: ' + JSON.stringify({ code: error.code, message: error.message }));
+    if (error) {
+      const msg = error.message.toLowerCase();
+      const category = /api key|jwt|token/.test(msg) ? 'key-or-token' : /permission|forbidden|not authorized/.test(msg) ? 'permission' : /fetch|network|timeout/.test(msg) ? 'network' : 'query';
+      console.error('[HS Automotores] Catalog query failed: ' + JSON.stringify({ code: error.code || null, status: error.status || null, category }));
+    }
     else if (data) setVehicles(data as Vehicle[]);
     setLoading(false);
   }
