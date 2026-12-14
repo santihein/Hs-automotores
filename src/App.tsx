@@ -10,6 +10,7 @@ const money = (n: number | null) => n == null ? 'Consultar precio' : n.toLocaleS
 function App() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState(false);
   const [search, setSearch] = useState('');
   const [make, setMake] = useState('Todas las marcas');
   const [maxPrice, setMaxPrice] = useState('');
@@ -31,14 +32,26 @@ function App() {
 
   async function loadVehicles() {
     if (!supabase) { setVehicles([]); setLoading(false); return; }
-    const { data, error } = await supabase.from('vehicles').select('*').neq('status', 'sold').order('featured', { ascending: false }).order('created_at', { ascending: false });
-    if (error) {
-      const msg = error.message.toLowerCase();
-      const category = /api key|jwt|token|unauthorized|authentication/.test(msg) ? 'credential' : /permission|forbidden|not authorized|denied/.test(msg) ? 'permission' : /schema|relation|table|column|cache|not found|does not exist/.test(msg) ? 'schema-or-field' : /fetch|network|timeout|cors|load failed/.test(msg) ? 'network' : /syntax|operator|invalid|bad request/.test(msg) ? 'query-format' : 'other';
-      const codeFamily = !error.code ? 'none' : String(error.code).startsWith('PGRST') ? 'postgrest' : /^\\d{5}$/.test(String(error.code)) ? 'sqlstate' : 'other';
-      console.info('[HS Automotores] Catalog query diagnostic: ' + category + '/' + codeFamily);
+    const result = await supabase.from('vehicles').select('*').neq('status', 'sold').order('featured', { ascending: false }).order('created_at', { ascending: false });
+    if (!result.error) {
+      setVehicles(result.data as Vehicle[]);
+      setCatalogError(false);
+      setLoading(false);
+      return;
     }
-    else if (data) setVehicles(data as Vehicle[]);
+
+    // Fallback: avoid optional filters/order columns blocking the public catalog.
+    const fallback = await supabase.from('vehicles').select('*');
+    if (fallback.error) {
+      console.error('[HS Automotores] No se pudo cargar el catálogo:', fallback.error);
+      setVehicles([]);
+      setCatalogError(true);
+    } else {
+      const visible = (fallback.data as Vehicle[]).filter(v => v.status !== 'sold');
+      visible.sort((a, b) => Number(b.featured) - Number(a.featured) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+      setVehicles(visible);
+      setCatalogError(false);
+    }
     setLoading(false);
   }
   useEffect(() => {
@@ -174,7 +187,7 @@ function App() {
         <div className="section-heading"><div><div className="eyebrow dark"><span></span> STOCK DISPONIBLE</div><h2>Encontrá tu <em>próximo auto.</em></h2><p>Explorá los vehículos publicados y consultanos por el que te interese.</p></div><div className="stock-count"><strong>{vehicles.length.toString().padStart(2, '0')}</strong><span>vehículos<br/>publicados</span></div></div>
         <div className="filters"><div className="searchbox"><Search size={18}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por marca, modelo o año"/></div><div className="selectbox"><SlidersHorizontal size={17}/><select value={make} onChange={e => setMake(e.target.value)}>{makes.map(m => <option key={m}>{m}</option>)}</select><ChevronDown size={15}/></div><div className="selectbox"><span className="currency">$</span><select value={maxPrice} onChange={e => setMaxPrice(e.target.value)}><option value="">Cualquier precio</option><option value="10000000">Hasta $10.000.000</option><option value="20000000">Hasta $20.000.000</option><option value="30000000">Hasta $30.000.000</option><option value="50000000">Hasta $50.000.000</option></select><ChevronDown size={15}/></div></div>
         {!isSupabaseConfigured && <div className="setup-note"><Settings2 size={18}/><span>El catálogo está listo para conectarse. Configurá la base de datos y cargá tus vehículos desde el panel privado.</span></div>}
-        {loading ? <div className="empty"><div className="loader"></div><p>Cargando catálogo...</p></div> : filtered.length ? <div className="vehicle-grid">{filtered.map(v => <article className="vehicle-card" key={v.id} onClick={() => setSelected(v)}><div className="vehicle-photo">{v.photos?.[0] ? <img src={v.photos[0]} alt={`${v.make} ${v.model}`}/> : <div className="photo-placeholder"><CarFront size={54}/><span>HS AUTOMOTORES</span></div>}{v.featured && <span className="featured">DESTACADO</span>}<span className="year-tag">{v.year}</span></div><div className="vehicle-info"><div className="vehicle-make">{v.make}</div><h3>{v.model}</h3><div className="vehicle-meta">{v.mileage != null && <span><Gauge size={14}/>{v.mileage.toLocaleString('es-AR')} km</span>}{v.fuel && <span><Fuel size={14}/>{v.fuel}</span>}</div><div className="vehicle-bottom"><strong>{money(v.price)}</strong><button aria-label="Ver vehículo"><ArrowUpRight size={19}/></button></div></div></article>)}</div> : <div className="empty"><div className="empty-icon"><CarFront size={34}/></div><h3>{vehicles.length ? 'No encontramos coincidencias' : 'Próximamente, nuevos vehículos'}</h3><p>{vehicles.length ? 'Probá cambiar los filtros de búsqueda.' : 'Estamos preparando el catálogo. Mientras tanto, escribinos y contanos qué vehículo estás buscando.'}</p><a className="btn-primary small" href={waLink('Hola, estoy buscando un vehículo. ¿Me pueden asesorar?')} target="_blank" rel="noreferrer">Consultar por WhatsApp <ArrowRight size={16}/></a></div>}
+        {loading ? <div className="empty"><div className="loader"></div><p>Cargando catálogo...</p></div> : catalogError ? <div className="empty"><h3>No se pudo cargar el catálogo</h3><p>Revisá tu conexión e intentá nuevamente.</p><button className="btn-primary small" onClick={() => { setLoading(true); loadVehicles(); }}>Reintentar</button></div> : filtered.length ? <div className="vehicle-grid">{filtered.map(v => <article className="vehicle-card" key={v.id} onClick={() => setSelected(v)}><div className="vehicle-photo">{v.photos?.[0] ? <img src={v.photos[0]} alt={`${v.make} ${v.model}`}/> : <div className="photo-placeholder"><CarFront size={54}/><span>HS AUTOMOTORES</span></div>}{v.featured && <span className="featured">DESTACADO</span>}<span className="year-tag">{v.year}</span></div><div className="vehicle-info"><div className="vehicle-make">{v.make}</div><h3>{v.model}</h3><div className="vehicle-meta">{v.mileage != null && <span><Gauge size={14}/>{v.mileage.toLocaleString('es-AR')} km</span>}{v.fuel && <span><Fuel size={14}/>{v.fuel}</span>}</div><div className="vehicle-bottom"><strong>{money(v.price)}</strong><button aria-label="Ver vehículo"><ArrowUpRight size={19}/></button></div></div></article>)}</div> : <div className="empty"><div className="empty-icon"><CarFront size={34}/></div><h3>{vehicles.length ? 'No encontramos coincidencias' : 'Próximamente, nuevos vehículos'}</h3><p>{vehicles.length ? 'Probá cambiar los filtros de búsqueda.' : 'Estamos preparando el catálogo. Mientras tanto, escribinos y contanos qué vehículo estás buscando.'}</p><a className="btn-primary small" href={waLink('Hola, estoy buscando un vehículo. ¿Me pueden asesorar?')} target="_blank" rel="noreferrer">Consultar por WhatsApp <ArrowRight size={16}/></a></div>}
       </section>
 
       <section className="about section" id="nosotros"><div className="about-visual"><div className="about-panel"><span className="big-hs">HS</span><span className="panel-caption">AUTOMOTORES</span><div className="panel-line"></div><small>PARANÁ · ENTRE RÍOS</small></div><div className="about-tag"><Check size={17}/> Atención cercana</div></div><div className="about-copy"><div className="eyebrow dark"><span></span> CONOCÉ HS AUTOMOTORES</div><h2>Más que elegir un auto,<br/><em>elegís confianza.</em></h2><p>En HS Automotores queremos ayudarte a encontrar el vehículo indicado para vos. Trabajamos con atención personalizada y estamos disponibles para responder tus consultas.</p><div className="about-points"><div><span>01</span><p><b>Trato directo</b><small>Hablás con nosotros, sin vueltas.</small></p></div><div><span>02</span><p><b>Información clara</b><small>Consultá por detalles y disponibilidad.</small></p></div><div><span>03</span><p><b>En Paraná</b><small>Coordinamos para que conozcas el vehículo.</small></p></div></div><a className="text-link" href="#contacto">Conocé cómo contactarnos <ArrowRight size={17}/></a></div></section>
